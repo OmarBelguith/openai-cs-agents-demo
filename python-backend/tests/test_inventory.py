@@ -148,6 +148,25 @@ class InventoryTests(IsolatedAsyncioTestCase):
                     ["PA441", flight],
                 )
 
+    async def test_status_after_rebooking_describes_the_booked_trip(self):
+        before = await self.invoke(flight_status_tool, flight_number="NY950")
+        self.assertIn("is available", before)
+        delayed = await self.invoke(flight_status_tool, flight_number="PA441")
+        self.assertIn("missed connection to NY802", delayed)
+
+        await self.invoke(book_new_flight, flight_number="NY950")
+        booked = await self.invoke(flight_status_tool, flight_number="NY950")
+        self.assertIn("Confirmed replacement flight", booked)
+        self.assertNotIn("available", booked.lower())
+        delayed = await self.invoke(flight_status_tool, flight_number="PA441")
+        self.assertIn("Delayed 5 hours", delayed)
+        self.assertNotIn("missed connection to NY802", delayed)
+
+        # The other option and the replaced leg can still be looked up.
+        self.assertIn("is available", await self.invoke(flight_status_tool, flight_number="NY982"))
+        replaced = await self.invoke(flight_status_tool, flight_number="NY802")
+        self.assertIn("Connection missed", replaced)
+
     async def test_unavailable_replacement_leaves_the_booking_unchanged(self):
         for scenario, flight in (
             (None, "NY999"),

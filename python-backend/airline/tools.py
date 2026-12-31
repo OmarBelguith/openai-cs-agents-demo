@@ -146,7 +146,9 @@ async def flight_status_tool(
     match = get_itinerary_for_flight(flight_number)
     if match:
         scenario_key, itinerary = match
-        segments = itinerary.get("segments", [])
+        # Prefer the customer's own legs, which include any replacement they already booked.
+        booked = (ctx_state.itinerary or []) if ctx_state.scenario == scenario_key else []
+        segments = [*booked, *itinerary.get("segments", [])]
         rebook_options = itinerary.get("rebook_options", [])
         segment = next(
             (
@@ -169,7 +171,11 @@ async def flight_status_tool(
                 details.append(f"Gate: {segment['gate']}")
             if segment.get("departure") and segment.get("arrival"):
                 details.append(f"Scheduled {segment['departure']} -> {segment['arrival']}")
-            if scenario_key == "disrupted" and segment.get("flight_number") == "PA441":
+            if (
+                scenario_key == "disrupted"
+                and segment.get("flight_number") == "PA441"
+                and (not booked or any(leg["flight_number"] == "NY802" for leg in booked))
+            ):
                 details.append(
                     "This delay will cause a missed connection to NY802. Reaccommodation is recommended."
                 )
